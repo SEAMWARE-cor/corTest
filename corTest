@@ -11,7 +11,9 @@
 #   Setup commands (run before test)
 #
 #   --RUN--
-#   Test execution (stdout captured and compared to --EXPECT--)
+#   Test execution (stdout captured and compared to --EXPECT--). File descriptor 3 is corTest's own
+#   console: a slow step may report progress there (`[ -e /dev/fd/3 ] && echo "..." >&3`) - shown as
+#   it happens, never compared
 #
 #   --EXPECT--
 #   Expected output (supports REGEX() and #SORT_START/#SORT_END)
@@ -848,7 +850,8 @@ function runTest()
   vMsg "  Running RUN ..."
   logMsg "RUN: $testFile"
 
-  bash "$prefix.run" > "$prefix.out" 2> "$prefix.run.stderr"
+  # fd 3 = this console, for a slow test's progress lines (see the header); bound before stdout is redirected
+  bash "$prefix.run" 3>&1 > "$prefix.out" 2> "$prefix.run.stderr"
   local runExit=$?
 
   # TEARDOWN must always run once INIT succeeded, regardless of whether

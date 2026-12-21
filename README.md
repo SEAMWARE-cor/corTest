@@ -63,6 +63,24 @@ Human-readable test name        (required)
 # optional whitespace/again-separated tags for --tags / --skip-tags selection
 ```
 
+### Progress from a slow test
+
+While RUN runs, file descriptor 3 is corTest's own console: whatever a test writes there shows
+up as it happens, in the terminal or a CI job's log, and is never compared. A test that takes
+minutes can report each step instead of staying silent until the end:
+
+```
+--RUN--
+for cfg in a b c; do
+  build "$cfg"
+  [ -e /dev/fd/3 ] && echo "  $cfg built" >&3    # progress, live
+  echo "$cfg: ok"                                # the compared output
+done
+```
+
+The test guards the write (`[ -e /dev/fd/3 ]`), so the same script also runs outside corTest.
+The lines come after the test's own `name ......` line, before its result.
+
 A test file can also carry, as a comment anywhere in it:
 
 ```
