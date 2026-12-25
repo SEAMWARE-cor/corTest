@@ -135,7 +135,7 @@ corTestReap()
   for pid in $(pgrep -f "^([^ ]*/)?(bash )?[^ ]*corTest/corTest( |$)" 2>/dev/null); do
     [ "$pid" == "$$" ]     && continue
     [ "$pid" == "$PPID" ]  && continue
-    kill -9 "$pid" 2>/dev/null
+    corTestOurs "$pid" && kill -9 "$pid" 2>/dev/null
   done
 
   #
@@ -143,30 +143,28 @@ corTestReap()
   # tests that start one themselves give it (9, 4126, 9987). A bare `killall coraine` took every broker of
   # the machine with it - a broker started by hand (a demo, a broker being tried), a parallel ETSI run (1036
   # and up). perfRun's broker (1029) is in the range: a suite and a perf run cannot share the machine anyway.
+  # And only this repo's (corTestOurs): another repo's suite, on its own ports, was taken down by this reap.
   #
   local own='--port (10(2[6-9]|3[0-5])|9|4126|9987)( |$)'
-  pkill -9 -f "^([^ ]*/)?valgrind .*coraine.*$own" 2>/dev/null
-  pkill -9 -f "^([^ ]*/)?coraine .*$own" 2>/dev/null
-  pkill -9 -f "(corTestClient|ftClient).*--port 77" 2>/dev/null   # the old name too: an orphan from before the rename
+  for pid in $(pgrep -f "^([^ ]*/)?valgrind .*coraine.*$own" 2>/dev/null) $(pgrep -f "^([^ ]*/)?coraine .*$own" 2>/dev/null) \
+             $(pgrep -f "(corTestClient|ftClient).*--port 77" 2>/dev/null); do     # ftClient: an orphan from before the rename
+    corTestOurs "$pid" && kill -9 "$pid" 2>/dev/null
+  done
   return 0
 }
 
-if [ "$COR_TEST_NO_REAP" != "on" ]; then
-  corTestReap
-  sleep 0.3   # let the ports release
+#
+# corTestOurs <pid> - true if the process runs in this repo (its working directory is the root or under it): what a
+# run of this repo's suite started, never another repo's suite running beside it (a worktree is another repo). A
+# process whose directory cannot be read (another user's, gone) is not ours.
+#
+corTestOurs()
+{
+  local cwd
+  cwd=$(readlink "/proc/$1/cwd" 2>/dev/null) || return 1
+  [ "$cwd" == "$REPO_ROOT" ] || [[ "$cwd" == "$REPO_ROOT"/* ]]
+}
 
-  trap 'corTestReap; exit 130' INT
-  trap 'corTestReap; exit 143' TERM
-fi
-
-COR_TEST_FOLLOW="${COR_TEST_FOLLOW:-/tmp/sTest.out}"
-if [ "$COR_TEST_FOLLOW" != "off" ]; then
-  {
-    echo "---------- Cor Test Suite -------"
-    echo "corTest $*"
-  } > "$COR_TEST_FOLLOW"
-  exec > >(stdbuf -o0 tee -a "$COR_TEST_FOLLOW") 2>&1
-fi
 
 
 # -----------------------------------------------------------------------------
@@ -226,13 +224,43 @@ done
 
 # -----------------------------------------------------------------------------
 #
+# The run's own files, and the leftovers of an earlier run - after the repo's params, which may name the files: a
+# repo whose suite runs beside another (on its own ports) gives its own, so that neither truncates, removes or copies
+# the other's:
+#
+#   COR_TEST_FOLLOW        the follow file (default /tmp/sTest.out; "off": none)
+#   COR_TEST_LOG           corTest's log (default /tmp/corTest.log)
+#   COR_VALGRIND_PREFIX    the valgrind reports, <prefix>.<test>.<pid>.vg (default /tmp/corValgrind)
+#   COR_TEST_BROKER_LOGS   the broker logs copied beside a failed test (--keepLogs: a passed one too), a glob
+#                          (default /tmp/coraine.*.log); "<x>.<role>.log" is copied as <test>.<role>.log
+#
+if [ "$COR_TEST_NO_REAP" != "on" ]; then
+  corTestReap
+  sleep 0.3   # let the ports release
+
+  trap 'corTestReap; exit 130' INT
+  trap 'corTestReap; exit 143' TERM
+fi
+
+COR_TEST_FOLLOW="${COR_TEST_FOLLOW:-/tmp/sTest.out}"
+if [ "$COR_TEST_FOLLOW" != "off" ]; then
+  {
+    echo "---------- Cor Test Suite -------"
+    echo "corTest $*"
+  } > "$COR_TEST_FOLLOW"
+  exec > >(stdbuf -o0 tee -a "$COR_TEST_FOLLOW") 2>&1
+fi
+
+
+# -----------------------------------------------------------------------------
+#
 # Logging
 #
-LOG_FILE=/tmp/corTest.log
+LOG_FILE="${COR_TEST_LOG:-/tmp/corTest.log}"
 
 function logMsg()
 {
-  echo "$(date '+%Y-%m-%dT%H:%M:%S') $*" >> $LOG_FILE
+  echo "$(date '+%Y-%m-%dT%H:%M:%S') $*" >> "$LOG_FILE"
 }
 
 function vMsg()
@@ -774,7 +802,7 @@ function fileCleanup()
   # other artifacts they are removed on PASS and kept on FAIL — so a leftover
   # /tmp/corValgrind.<test>.*.vg marks a test that leaked, just as a leftover
   # .diff marks one that mismatched.
-  rm -f "/tmp/corValgrind.$base".*.vg
+  rm -f "${COR_VALGRIND_PREFIX:-/tmp/corValgrind}.$base".*.vg
 }
 
 
@@ -1163,7 +1191,7 @@ for testFile in $testFiles; do
   # Valgrind (--vt): per-test log base, consumed by coraineStart for the CB
   # (--log-file=<base>.<pid>.vg). Clear any stale logs from a previous run.
   if [ "$valgrind" == "on" ]; then
-    export COR_VALGRIND_LOG="/tmp/corValgrind.$(basename "$testFile" .test)"
+    export COR_VALGRIND_LOG="${COR_VALGRIND_PREFIX:-/tmp/corValgrind}.$(basename "$testFile" .test)"
     \rm -f "${COR_VALGRIND_LOG}".*.vg 2>/dev/null
   fi
 
@@ -1273,9 +1301,9 @@ for testFile in $testFiles; do
     # on). One per role, named as on FAIL below.
     #
     if [ "$keepLogs" == "on" ]; then
-      for _log in /tmp/coraine.*.log; do
+      for _log in ${COR_TEST_BROKER_LOGS:-/tmp/coraine.*.log}; do
         [ -f "$_log" ] || continue
-        _role=$(basename "$_log" .log | sed 's/^coraine\.//')
+        _role=$(basename "$_log" .log); _role=${_role#*.}
         cp "$_log" "$(dirname "$testFile")/$(basename "$testFile" .test).$_role.log"
       done
     fi
@@ -1316,9 +1344,9 @@ for testFile in $testFiles; do
     # the next test's brokerStart would clobber them.
     # (This block runs at script top level, not in a function, so `local` is
     #  illegal here — _log/_role are plain loop temporaries.)
-    for _log in /tmp/coraine.*.log; do
+    for _log in ${COR_TEST_BROKER_LOGS:-/tmp/coraine.*.log}; do
       [ -f "$_log" ] || continue
-      _role=$(basename "$_log" .log | sed 's/^coraine\.//')
+      _role=$(basename "$_log" .log); _role=${_role#*.}
       cp "$_log" "$local_prefix.$_role.log"
     done
 
