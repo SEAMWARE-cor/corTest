@@ -298,6 +298,25 @@ files (resolved relative to the repo root, overridable via env var):
 Because everything repo-specific lives in those two files, the same `corTest`
 binary drives wildly different projects without changes.
 
+### Suites side by side
+
+Two repos' suites can run on one machine at the same time when nothing of one is the other's: the ports, the
+programs' log files and databases (the repo's functions decide those), and corTest's own files. corTest's own:
+
+- **The leftovers of an earlier run** - a corTest run, the brokers and the test clients it started - are killed at
+  the start (and on Ctrl-C) only when they are this repo's: their working directory is the repo's root or under
+  it, as corTest runs from there. A suite running beside it, from another repo (a worktree is another repo), is
+  left alone. `COR_TEST_NO_REAP=on`: nothing killed.
+- **Its files** - set them in `corTestParams.sh` (an exported value wins); the defaults are shared by every repo
+  that keeps them:
+
+| Variable | What | Default |
+|---|---|---|
+| `COR_TEST_FOLLOW` | the follow file, truncated at the start (`tail -f` it; `off`: none) | `/tmp/sTest.out` |
+| `COR_TEST_LOG` | corTest's log | `/tmp/corTest.log` |
+| `COR_VALGRIND_PREFIX` | the valgrind reports, `<prefix>.<test>.<pid>.vg` (removed with a test's other files) | `/tmp/corValgrind` |
+| `COR_TEST_BROKER_LOGS` | the broker logs copied beside a failed test (`--keepLogs`: a passed one too), a glob; `<x>.<role>.log` is copied as `<test>.<role>.log` | `/tmp/coraine.*.log` |
+
 ## Companion tools
 
 | Tool | Purpose |
