@@ -375,4 +375,6 @@ ln -s "$PWD/corTest" /usr/local/bin/corTest
 
 - **bash** 4+
 - **Python 3** — for `corDiff` (smart comparison) and `corRegenExpect`
+- **corJson** — the tool of the corJson repo, which `corCurl` sorts JSON bodies with: on `PATH`, beside corTest, in a sibling
+  checkout, or named by `CORJSON`. corTest does not run a test without it
 - A graphical toolkit only if you use **corDiffGui**

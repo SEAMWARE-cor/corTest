@@ -15,6 +15,7 @@ checks=0
 failed=0
 
 export COR_TEST_NO_REAP=on COR_TEST_FOLLOW=off COR_TEST_LOG="$work/corTest.log" COR_TEST_BROKER_LOGS="$work/logs/*.log"
+export CORJSON="${CORJSON:-$(command -v true)}"          # corTest does not run without the corJson tool; no check here gives it JSON
 unset COR_TEST_FUNCTIONS COR_TEST_PARAMS COR_TEST_FEATURES CORTEST_SKIP COR_REGEN_TOOL
 
 trap 'rm -rf "$work"' EXIT
