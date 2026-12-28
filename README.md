@@ -230,7 +230,7 @@ corTest                              # run every test under test/funcTests/cases
 corTest cases/0001_basic             # run a directory
 corTest basic_echo                   # run one test by name (… /cases/basic_echo.test)
 corTest path/to/some.test            # run an explicit file
-corTest --match parse                # only tests whose name matches a grep pattern
+corTest --match parse                # only tests whose file name matches a grep pattern
 corTest --tags geo,slow              # only tests whose --TAGS-- intersect the set
 corTest --skip-tags slow             # everything except those tags
 corTest --skip 4,89-107,516          # everything except those indices (says so in the output)
@@ -254,7 +254,7 @@ corTest --regen cases/new.test       # fill an empty --EXPECT-- from captured ou
 | Option | Description |
 |--------|-------------|
 | `--filter <glob>` | Test-file glob (default `*.test`) |
-| `--match <grep>` | Only run tests whose `--NAME--` matches the pattern |
+| `--match <grep>` | Only run the tests whose file (`test/funcTests/cases/<test>.test`) matches the pattern |
 | `--tags <csv>` | Only run tests whose `--TAGS--` intersect the list |
 | `--skip-tags <csv>` | Skip tests whose `--TAGS--` intersect the list |
 | `--fromIx <N>` / `--toIx <N>` | Run an index range |
@@ -279,8 +279,9 @@ corTest --regen cases/new.test       # fill an empty --EXPECT-- from captured ou
 
 ## Per-repo extension
 
-corTest core stays generic; each consuming repo customizes it through two optional
-files (resolved relative to the repo root, overridable via env var):
+corTest core stays generic; each consuming repo customizes it through two
+files (resolved relative to the repo root, overridable via env var). The first is what makes a directory a repo for
+corTest - it must be there, and may be empty; the second is optional:
 
 - **`test/funcTests/corTestFunctions.sh`** (env: `COR_TEST_FUNCTIONS`) — shell
   functions sourced before each test, callable from `--INIT--` / `--RUN--` /
@@ -289,9 +290,9 @@ files (resolved relative to the repo root, overridable via env var):
   or hit an endpoint. (A network service might define `start`/`stop`/`curl`
   helpers here; a pure CLI tool may need none at all.)
 - **`test/funcTests/corTestParams.sh`** (env: `COR_TEST_PARAMS`) — lets the repo
-  inject its own `corTest` command-line options, by appending to the parallel
-  arrays `COR_CLI_PARAM_NAMES` / `COR_CLI_PARAM_VARS` / `COR_CLI_PARAM_DEFAULTS` /
-  `COR_CLI_PARAM_DESCS`. An unrecognized option is matched against these before
+  inject its own `corTest` command-line options:
+  `corCliParamAdd "<--option>" "<VARIABLE>" "<default>" "<description>" "<TAG>"`, the tag being the one of the
+  `REQUIRE_<TAG>` / `SKIP_<TAG>` markers. An unrecognized option is matched against these before
   corTest errors out, and the supplied value is exported under the chosen variable
   name for the test functions to read.
 
@@ -349,6 +350,11 @@ Pass `--keep` to retain the `.out` even when a test passes.
 
 The prefix is `index/total/failures-so-far`. Green = pass, red = fail, yellow =
 skip.
+
+## Its own tests
+
+`test/selfTest.sh` tests corTest, corDiff and `--regen`: each check runs them on a repo it makes in a temporary directory
+and looks at the exit code and the output. Some ten seconds; CI runs it on x86 and ARM.
 
 ## Exit codes
 

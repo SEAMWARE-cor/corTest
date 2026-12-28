@@ -283,7 +283,7 @@ function usage()
   echo "$empty [-v (verbose)]"
   echo "$empty [-g]                           (GUI diff on failure, using corDiffGui)"
   echo "$empty [--filter <pattern>]           (default: *.test)"
-  echo "$empty [--match <grep-pattern>]       (filter test names)"
+  echo "$empty [--match <grep-pattern>]       (only the test files whose path matches)"
   echo "$empty [--keep]                       (keep output files on success)"
   echo "$empty [--keepLogs]                   (keep the broker logs on success - and only them)"
   echo "$empty [--dryrun]                     (list tests, don't run)"
@@ -406,7 +406,7 @@ function specHasIx()
 #
 function nameInSkipList()
 {
-  local testFile="$1" entry name dirName display
+  local testFile="$1" entry name dirName display entryV
 
   [ -z "$skipNames" ] && return 1
 
@@ -414,7 +414,9 @@ function nameInSkipList()
   dirName=$(basename "$(dirname "$testFile")")
   display="$dirName/$name"
 
-  for entry in ${skipNames//,/ }; do
+  read -r -d '' -a entryV <<< "${skipNames//,/ }"        # split, and its globs left for the names: not the files here
+
+  for entry in "${entryV[@]}"; do
     entry="${entry%.test}"
     if [[ "$name" == $entry ]] || [[ "$display" == $entry ]]; then
       return 0
