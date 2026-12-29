@@ -1,0 +1,31 @@
+#
+# corTest's own tests (test/selfTest.sh), on x86 and ARM: bash and python3, nothing else
+#
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  self-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, ubuntu-24.04-arm ]
+    name: self-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Syntax
+        run: bash -n corTest corTestFunctions.sh test/selfTest.sh && python3 -m py_compile corDiff corRegenExpect
+
+      - name: Self-test
+        run: test/selfTest.sh
